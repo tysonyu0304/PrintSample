@@ -1,0 +1,5 @@
+/PrintSample/target/
+/PrintSampleOrca/package/
+__pycache__/
+*.pdb
+*.snk
