@@ -178,6 +178,7 @@ fn cad_command(engine: &Engine, scratch: &Path, source: &Path) -> Result<Command
             }
             let script = scratch.join("freecad.py");
             fs::write(&script, include_bytes!("freecad.py")).map_err(write_error)?;
+            fs::write(scratch.join("saved_mesh.py"), include_bytes!("saved_mesh.py")).map_err(write_error)?;
             let mut command = Command::new(python);
             command.args(["-X", "utf8"]).arg(script).arg("-plugin").arg(plugin);
             command
