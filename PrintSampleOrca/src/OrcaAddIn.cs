@@ -13,7 +13,7 @@ using SolidWorks.Interop.swconst;
 [assembly: ComVisible(false)]
 [assembly: AssemblyTitle("PrintSample for SOLIDWORKS")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.2.0")]
 
 namespace PrintSampleOrca
 {
@@ -126,22 +126,37 @@ namespace PrintSampleOrca
             if (send < 0 || setup < 0 || slice < 0 || presets < 0 || !group.Activate())
                 throw new InvalidOperationException("SOLIDWORKS 無法啟用 PrintSample 命令。");
 
+            int[] commands = { group.get_CommandID(slice), group.get_CommandID(presets),
+                group.get_CommandID(send), group.get_CommandID(setup) };
+            int text = (int)swCommandTabButtonTextDisplay_e.swCommandTabButton_TextBelow;
+            int[] styles = { text, text, text, text };
             CommandTab existing = manager.GetCommandTab(Part, Title);
+            bool visible = true;
+            bool active = false;
             if (existing != null)
             {
-                if (!rebuildTab) return;
-                manager.RemoveCommandTab(existing);
+                if (!rebuildTab && existing.CommandTabBoxes() is object[] boxes && boxes.Length == 1 &&
+                    boxes[0] is ICommandTabBox box &&
+                    box.GetCommands(out var oldCommands, out var oldStyles) == commands.Length &&
+                    oldCommands is int[] commandIds && commands.SequenceEqual(commandIds) &&
+                    oldStyles is int[] textStyles && styles.SequenceEqual(textStyles)) return;
+                visible = existing.Visible;
+                active = existing.Active;
+                if (!manager.RemoveCommandTab(existing))
+                    throw new InvalidOperationException("SOLIDWORKS 無法更新 PrintSample 頁籤。");
             }
             ICommandTab tab = manager.AddCommandTab(Part, Title);
             if (tab == null)
                 throw new InvalidOperationException("SOLIDWORKS 無法新增 PrintSample 零件頁籤。");
-            int text = (int)swCommandTabButtonTextDisplay_e.swCommandTabButton_TextHorizontal;
-            if (!tab.AddCommandTabBox().AddCommands(
-                new[] { group.get_CommandID(slice), group.get_CommandID(presets), group.get_CommandID(send),
-                    group.get_CommandID(setup) }, new[] { text, text, text, text }))
+            if (!tab.AddCommandTabBox().AddCommands(commands, styles))
             {
                 manager.RemoveCommandTab((CommandTab)tab);
                 throw new InvalidOperationException("SOLIDWORKS 無法加入 PrintSample 頁籤的按鈕。");
+            }
+            if (existing != null)
+            {
+                tab.Visible = visible;
+                if (visible && active) tab.Active = true;
             }
         }
 
