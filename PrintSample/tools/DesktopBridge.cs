@@ -9,7 +9,7 @@ namespace PrintSampleOrca
         [STAThread]
         private static int Main(string[] args)
         {
-            if (args.Length != 3) return 1;
+            if (args.Length != 3 && (args.Length != 4 || args[0] != "--prepare")) return 1;
             string orca = args[1];
             string target = args[2];
             string folder = args[0] == "--preview" ? Path.GetDirectoryName(target) : target;
@@ -33,7 +33,7 @@ namespace PrintSampleOrca
                     if (presets == null) return 2;
                     presets.Save(settings);
                 }
-                if (args[0] == "--prepare") presets.WriteJob(folder);
+                if (args[0] == "--prepare") presets.WriteJob(folder, args.Length == 4 ? args[3] : null);
                 return 0;
             }
             catch (Exception error)

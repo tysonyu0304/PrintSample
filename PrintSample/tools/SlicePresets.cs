@@ -101,10 +101,10 @@ namespace PrintSampleOrca
             return Path.Combine(Path.GetDirectoryName(path), "SavedSlicePresets");
         }
 
-        internal void WriteJob(string folder)
+        internal void WriteJob(string folder, string plate = null)
         {
             Write(machine, "machine", "printer_settings_id", folder);
-            Write(process, "process", "print_settings_id", folder);
+            Write(process, "process", "print_settings_id", folder, plate);
             Write(filament, "filament", "filament_settings_id", folder);
         }
 
@@ -123,11 +123,12 @@ namespace PrintSampleOrca
             return result;
         }
 
-        private static void Write(Preset item, string kind, string idKey, string folder)
+        private static void Write(Preset item, string kind, string idKey, string folder, string plate = null)
         {
             var fields = Resolve(item, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             fields["inherits"] = "";
             fields[idKey] = kind == "filament" ? (object)new[] { item.Name } : item.Name;
+            if (!String.IsNullOrEmpty(plate)) fields["curr_bed_type"] = plate;
             File.WriteAllText(Path.Combine(folder, kind + ".json"), Json().Serialize(fields));
         }
 
