@@ -1,6 +1,6 @@
 [package]
 name = "printsample"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 description = "SOLIDWORKS part preview and STEP / 3MF batch export"
 

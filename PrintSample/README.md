@@ -1,4 +1,4 @@
-# PrintSample 0.2.3
+# PrintSample 0.2.4
 
 Windows x64 桌面程式。可將多個 SOLIDWORKS 零件檔（.SLDPRT）批次轉成 STEP、3MF，或同時產生兩種格式。加入或切換零件時會自動載入 3D 預覽。檔案全程在本機處理。
 
@@ -31,6 +31,10 @@ Windows x64 桌面程式。可將多個 SOLIDWORKS 零件檔（.SLDPRT）批次�
 4. 照常新增零件、選格式和匯出。轉檔時不必先啟動 FreeCAD。
 
 ## 一鍵切片並預覽
+
+若想先確認模型，選取零件後按 **在 OrcaSlicer 預覽**。程式會匯出一般 3MF，開啟 OrcaSlicer 的準備頁，供手動調整與切片。
+
+**一鍵切片用列印板**可指定板材，例如紋理 PEI 板。設定會記住，並傳給背景切片。使用單純預覽時，可在 OrcaSlicer 的準備頁選板。
 
 1. 安裝 [OrcaSlicer 2.5.4 或更新版本](https://github.com/OrcaSlicer/OrcaSlicer/releases)。使用免安裝版時，在程式裡按 **選擇 OrcaSlicer** 指向它的 `orca-slicer.exe`。
 2. 在零件清單選取要切片的零件，按 **一鍵切片並預覽**。首次可選切片預設，已在 SOLIDWORKS 外掛儲存的設定會直接沿用。新版 OrcaSlicer 若只提供封裝預設，可選擇完整的機型、流程和單線材 JSON，或沿用原先儲存的預設。
