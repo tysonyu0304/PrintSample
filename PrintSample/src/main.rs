@@ -20,6 +20,15 @@ const MINT: Color32 = Color32::from_rgb(111, 224, 195);
 const PANEL: Color32 = Color32::from_rgb(20, 34, 44);
 const BACKGROUND: Color32 = Color32::from_rgb(15, 26, 35);
 const AMBER: Color32 = Color32::from_rgb(244, 193, 115);
+const ORCA_PLATES: &[(&str, &str)] = &[
+    ("", "依切片預設"),
+    ("Textured PEI Plate", "紋理 PEI 板"),
+    ("High Temp Plate", "光滑高溫板"),
+    ("Cool Plate", "光滑低溫板"),
+    ("Textured Cool Plate", "紋理低溫板"),
+    ("Supertack Plate", "SuperTack 低溫板"),
+    ("Engineering Plate", "工程板"),
+];
 
 fn main() -> eframe::Result {
     eframe::run_native(
@@ -66,6 +75,7 @@ struct Settings {
     use_freecad: bool,
     python: PathBuf,
     plugin: PathBuf,
+    plate: &'static str,
     bundled_freecad: Option<(PathBuf, PathBuf)>,
 }
 
@@ -91,6 +101,11 @@ impl Settings {
             },
             python: PathBuf::from(lines.next().unwrap_or_default()),
             plugin: PathBuf::from(lines.next().unwrap_or_default()),
+            plate: {
+                let saved = lines.next();
+                ORCA_PLATES.iter().map(|&(key, _)| key)
+                    .find(|&key| Some(key) == saved).unwrap_or_default()
+            },
             bundled_freecad,
         }
     }
@@ -101,7 +116,7 @@ impl Settings {
                 std::fs::create_dir_all(directory)?;
             }
             let name = if self.use_freecad { "FreeCAD" } else { "SOLIDWORKS" };
-            std::fs::write(path, format!("{name}\n{}\n{}\n", self.python.display(), self.plugin.display()))?;
+            std::fs::write(path, format!("{name}\n{}\n{}\n{}\n", self.python.display(), self.plugin.display(), self.plate))?;
         }
         Ok(())
     }
@@ -139,10 +154,17 @@ struct Entry {
 enum Event {
     Preview(PathBuf, Report),
     Export(PathBuf, Report),
-    Slice(PathBuf, Report),
+    OrcaModel(PathBuf, Report, OrcaAction),
     SlicePresets(Result<bool, String>),
     Status(String),
     Done,
+}
+
+#[derive(Clone, Copy)]
+enum OrcaAction {
+    Open,
+    Slice,
+    Presets,
 }
 
 struct App {
@@ -295,24 +317,36 @@ impl App {
         Some(path)
     }
 
-    fn start_orca(&mut self, ctx: &egui::Context, slice: bool) {
+    fn start_orca(&mut self, ctx: &egui::Context, action: OrcaAction) {
         let Some(exe) = orca::find().or_else(|| self.choose_orca()) else { return };
         let file = self.entries.get(self.selected).map(|entry| entry.source.clone());
         let engine = self.settings.engine();
+        let plate = self.settings.plate;
         let context = ctx.clone();
         let (sender, receiver) = mpsc::channel();
         self.work = Some(receiver);
         self.progress = None;
-        self.status = "正在準備 OrcaSlicer 切片設定…".into();
+        self.status = match action {
+            OrcaAction::Open => "正在匯出 OrcaSlicer 預覽用的 3MF…",
+            _ => "正在準備 OrcaSlicer 切片設定…",
+        }.into();
         std::thread::spawn(move || {
-            if let Some(file) = file.filter(|_| slice) {
-                let result = orca::slice(&engine, &file, &exe, |note| {
-                    let _ = sender.send(Event::Status(note.to_owned()));
-                    context.request_repaint();
-                });
-                let _ = sender.send(Event::Slice(file, result));
-            } else {
-                let _ = sender.send(Event::SlicePresets(orca::choose_presets(&exe)));
+            match (action, file) {
+                (OrcaAction::Presets, _) => {
+                    let _ = sender.send(Event::SlicePresets(orca::choose_presets(&exe)));
+                }
+                (OrcaAction::Open, Some(file)) => {
+                    let result = orca::open_model(&engine, &file, &exe);
+                    let _ = sender.send(Event::OrcaModel(file, result, action));
+                }
+                (OrcaAction::Slice, Some(file)) => {
+                    let result = orca::slice(&engine, &file, &exe, plate, |note| {
+                        let _ = sender.send(Event::Status(note.to_owned()));
+                        context.request_repaint();
+                    });
+                    let _ = sender.send(Event::OrcaModel(file, result, action));
+                }
+                (_, None) => {}
             }
             let _ = sender.send(Event::Done);
             context.request_repaint();
@@ -355,12 +389,18 @@ impl App {
                         entry.output = Some(report);
                     }
                 }
-                Ok(Event::Slice(file, report)) => {
+                Ok(Event::OrcaModel(file, report, action)) => {
                     if report.errors.is_empty() && report.outputs.is_empty() {
                         self.status = "已取消切片設定。".into();
                         continue;
                     }
-                    self.status = if report.errors.is_empty() {
+                    self.status = if matches!(action, OrcaAction::Open) {
+                        if report.errors.is_empty() {
+                            "已將 3MF 交給 OrcaSlicer，可以在準備頁檢查模型。".into()
+                        } else {
+                            "匯出或開啟 OrcaSlicer 時發生問題，請查看零件的輸出結果。".into()
+                        }
+                    } else if report.errors.is_empty() {
                         "切片完成，正在開啟 OrcaSlicer 預覽。".into()
                     } else {
                         "切片或開啟預覽時發生問題，詳細資訊顯示在零件的輸出結果。".into()
@@ -557,13 +597,35 @@ impl App {
                     }
                     ui.separator();
                     ui.label(RichText::new("OrcaSlicer").size(17.0).strong());
+                    ui.add_enabled_ui(idle, |ui| {
+                        ui.label("一鍵切片用列印板");
+                        let previous = self.settings.plate;
+                        let label = ORCA_PLATES.iter().find(|&&(key, _)| key == previous)
+                            .map_or(ORCA_PLATES[0].1, |&(_, name)| name);
+                        egui::ComboBox::from_id_salt("orca_plate").selected_text(label).show_ui(ui, |ui| {
+                            for &(key, name) in ORCA_PLATES {
+                                ui.selectable_value(&mut self.settings.plate, key, name);
+                            }
+                        });
+                        if self.settings.plate != previous {
+                            self.status = match self.settings.store() {
+                                Ok(()) => "已儲存一鍵切片用的列印板。".into(),
+                                Err(error) => format!("無法儲存列印板設定。{error}"),
+                            };
+                        }
+                    });
+                    if ui.add_enabled(ready, Button::new("在 OrcaSlicer 預覽")
+                        .min_size(Vec2::new(ui.available_width(), 33.0)))
+                        .on_hover_text("將目前零件的 3MF 開在 OrcaSlicer 的準備頁").clicked() {
+                        self.start_orca(ctx, OrcaAction::Open);
+                    }
                     if ui.add_enabled(ready, Button::new("一鍵切片並預覽")
                         .min_size(Vec2::new(ui.available_width(), 33.0))).clicked() {
-                        self.start_orca(ctx, true);
+                        self.start_orca(ctx, OrcaAction::Slice);
                     }
                     ui.horizontal(|ui| {
                         if ui.add_enabled(idle, Button::new("切片預設")).clicked() {
-                            self.start_orca(ctx, false);
+                            self.start_orca(ctx, OrcaAction::Presets);
                         }
                         if ui.add_enabled(idle, Button::new("選擇 OrcaSlicer")).clicked() {
                             self.choose_orca();
