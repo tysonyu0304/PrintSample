@@ -1,4 +1,4 @@
-# PrintSample for OrcaSlicer 1.1.1
+# PrintSample for OrcaSlicer 1.1.2
 
 在 SOLIDWORKS 的零件環境把目前組態交給 OrcaSlicer。SOLIDWORKS 會產生毫米制 3MF，Rust 啟動器會用 OrcaSlicer 開啟模型。
 
@@ -10,6 +10,8 @@
 4. 開啟零件，在 CommandManager 切到 **PrintSample**，按 **送到 OrcaSlicer**。若看不到頁籤，可在 CommandManager 的頁籤列按右鍵顯示 PrintSample，也可從 PrintSample 選單執行。
 
 已裝舊版時，關閉 SOLIDWORKS 後執行此版的 `Install.cmd` 就能更新。
+
+1.1.2 將 PrintSample 頁籤的四個按鈕改為橫向排列、圖示在上、文字在下。實際圖示尺寸由 SOLIDWORKS 的 CommandManager 與 Windows 顯示縮放設定決定。
 
 ## 一鍵切片
 
